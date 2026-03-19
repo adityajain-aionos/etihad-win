@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: etihad-claim-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-claimuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-claimpass}
+      POSTGRES_DB: ${POSTGRES_DB:-claims_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-claimuser} -d ${POSTGRES_DB:-claims_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    ports:
+      - "3001:3001"
+    env_file:
+      - ./backend/.env
+    build:
+      context: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-claimuser}:${POSTGRES_PASSWORD:-claimpass}@postgres:5432/${POSTGRES_DB:-claims_db}
+      
+  frontend:
+    expose:
+      - "8080"
+    depends_on:
+      - backend
+    ports:
+      - "8080:8080"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 512M
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL}
+
+volumes:
+  postgres_data:
